@@ -9,7 +9,17 @@ interface ExpenseListProps {
   onDelete: (id: string) => void
 }
 
+// IMPROVEMENT: show pending expenses first so unpaid items are always at the top
+function sortExpenses(expenses: Expense[]): Expense[] {
+  return [...expenses].sort((a, b) => {
+    if (a.status === b.status) return 0
+    return a.status === 'pending' ? -1 : 1
+  })
+}
+
 export default function ExpenseList({ expenses, onToggle, onDelete }: ExpenseListProps) {
+  const sorted = sortExpenses(expenses)
+
   if (expenses.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-white py-16 text-center">
@@ -22,7 +32,7 @@ export default function ExpenseList({ expenses, onToggle, onDelete }: ExpenseLis
 
   return (
     <div className="space-y-2">
-      {expenses.map((expense) => (
+      {sorted.map((expense) => (
         <ExpenseItem
           key={expense.id}
           expense={expense}

@@ -30,6 +30,10 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+// BUG: timezone mismatch — `dueDate` is a "YYYY-MM-DD" local date string, but
+// `new Date(dueDate)` parses it as UTC midnight. Users in UTC+ zones will see today's
+// expense marked overdue before their local midnight because UTC midnight already passed.
+// Fix: compare date strings directly, e.g. dueDate < new Date().toISOString().slice(0,10)
 function isOverdue(dueDate?: string, status?: string) {
   if (!dueDate || status === 'paid') return false
   return new Date(dueDate) < new Date()
@@ -55,9 +59,11 @@ export default function ExpenseItem({ expense, onToggle, onDelete }: ExpenseItem
       }`}
     >
       {/* Toggle checkbox */}
+      {/* IMPROVEMENT: aria-label makes the purpose clear to screen readers */}
       <button
         onClick={() => onToggle(expense.id)}
         title={expense.status === 'paid' ? 'Mark as pending' : 'Mark as paid'}
+        aria-label={expense.status === 'paid' ? 'Mark as pending' : 'Mark as paid'}
         className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
           expense.status === 'paid'
             ? 'border-green-500 bg-green-500 text-white'
@@ -110,9 +116,12 @@ export default function ExpenseItem({ expense, onToggle, onDelete }: ExpenseItem
         >
           {fmt(expense.amount)}
         </span>
+        {/* IMPROVEMENT: sm:opacity-0 keeps delete hidden on desktop hover only;
+            always visible on mobile since touch devices have no hover state */}
         <button
           onClick={() => onDelete(expense.id)}
-          className="rounded-lg p-1 text-gray-300 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-50 hover:text-red-500"
+          aria-label={`Delete ${expense.title}`}
+          className="rounded-lg p-1 text-gray-300 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 hover:bg-red-50 hover:text-red-500"
           title="Delete"
         >
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

@@ -35,15 +35,20 @@ export default function ExpenseForm({ onAdd, onClose }: ExpenseFormProps) {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!form.title.trim()) {
+    // IMPROVEMENT: trim whitespace before validation and submission
+    const title = form.title.trim()
+    if (!title) {
       setError('Title is required')
       return
     }
+    // BUG: NaN passes this check — if the input is cleared, parseFloat returns NaN,
+    // and NaN <= 0 evaluates to false, so a NaN amount silently gets stored.
     if (form.amount <= 0) {
       setError('Amount must be greater than 0')
       return
     }
-    onAdd({ ...form, dueDate: form.dueDate || undefined, notes: form.notes || undefined })
+    // BUG: no upper bound — user can submit 9999999999 with no warning
+    onAdd({ ...form, title, dueDate: form.dueDate || undefined, notes: form.notes || undefined })
     setForm(defaultForm)
     setError('')
     onClose()
@@ -61,6 +66,7 @@ export default function ExpenseForm({ onAdd, onClose }: ExpenseFormProps) {
           <h2 className="text-lg font-semibold text-gray-900">Add Expense</h2>
           <button
             onClick={onClose}
+            aria-label="Close form"
             className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
           >
             ✕
@@ -79,6 +85,7 @@ export default function ExpenseForm({ onAdd, onClose }: ExpenseFormProps) {
               value={form.title}
               onChange={(e) => set('title', e.target.value)}
               placeholder="e.g. Monthly electricity bill"
+              maxLength={100}
               className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
           </div>
@@ -91,7 +98,8 @@ export default function ExpenseForm({ onAdd, onClose }: ExpenseFormProps) {
                 min="0.01"
                 step="0.01"
                 value={form.amount || ''}
-                onChange={(e) => set('amount', parseFloat(e.target.value) || 0)}
+                // BUG: no || 0 fallback — parseFloat('') returns NaN, stored as-is
+                onChange={(e) => set('amount', parseFloat(e.target.value))}
                 placeholder="0.00"
                 className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
