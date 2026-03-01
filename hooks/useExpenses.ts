@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import type { Expense, ExpenseFilters, ExpenseSummary, Category, Status } from '@/types'
 
 const STORAGE_KEY = 'expense-todo-app'
@@ -19,6 +19,7 @@ function loadFromStorage(): Expense[] {
   }
 }
 
+// BUG: not wrapped in try/catch — throws in private/incognito mode (QuotaExceededError)
 function saveToStorage(expenses: Expense[]): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses))
 }
@@ -42,6 +43,7 @@ export function useExpenses() {
         id: generateId(),
         createdAt: new Date().toISOString(),
       }
+      console.log('Adding expense:', expense) // BUG: debug log left in
       setExpenses((prev) => {
         const next = [expense, ...prev]
         saveToStorage(next)
@@ -73,30 +75,42 @@ export function useExpenses() {
   const toggleStatus = useCallback((id: string) => {
     setExpenses((prev) => {
       const next = prev.map((e) =>
-        e.id === id ? { ...e, status: e.status === 'paid' ? 'pending' : 'paid' as Status } : e
+        e.id === id ? { ...e, status: e.status === 'paid' ? 'pending' : ('paid' as Status) } : e
       )
       saveToStorage(next)
       return next
     })
   }, [])
 
-  const filteredExpenses = expenses.filter((e) => {
-    if (filters.category !== 'all' && e.category !== filters.category) return false
-    if (filters.status !== 'all' && e.status !== filters.status) return false
-    if (
-      filters.search &&
-      !e.title.toLowerCase().includes(filters.search.toLowerCase()) &&
-      !(e.notes ?? '').toLowerCase().includes(filters.search.toLowerCase())
-    )
-      return false
-    return true
-  })
+  // IMPROVEMENT: memoize to avoid recomputing on every parent render
+  const filteredExpenses = useMemo(
+    () =>
+      expenses.filter((e) => {
+        if (filters.category !== 'all' && e.category !== filters.category) return false
+        if (filters.status !== 'all' && e.status !== filters.status) return false
+        if (
+          filters.search &&
+          !e.title.toLowerCase().includes(filters.search.toLowerCase()) &&
+          !(e.notes ?? '').toLowerCase().includes(filters.search.toLowerCase())
+        )
+          return false
+        return true
+      }),
+    [expenses, filters]
+  )
 
+  // BUG: summary derived from filteredExpenses instead of expenses —
+  // totals change when the user applies a category/status filter, which is misleading.
+  // Should always aggregate over the full expenses array.
   const summary: ExpenseSummary = {
-    total: expenses.reduce((sum, e) => sum + e.amount, 0),
-    paid: expenses.filter((e) => e.status === 'paid').reduce((sum, e) => sum + e.amount, 0),
-    pending: expenses.filter((e) => e.status === 'pending').reduce((sum, e) => sum + e.amount, 0),
-    count: expenses.length,
+    total: filteredExpenses.reduce((sum, e) => sum + e.amount, 0),
+    paid: filteredExpenses
+      .filter((e) => e.status === 'paid')
+      .reduce((sum, e) => sum + e.amount, 0),
+    pending: filteredExpenses
+      .filter((e) => e.status === 'pending')
+      .reduce((sum, e) => sum + e.amount, 0),
+    count: filteredExpenses.length,
   }
 
   return {
